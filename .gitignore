@@ -1,0 +1,25 @@
+# Local data and run artifacts
+/data/
+/rerun/
+/balanced/
+/long/
+/refit/
+/checked/
+/smoke/
+/runs/
+/public_runs/
+/reference/split_*.csv
+*.mat
+*.npz
+*.zip
+*.rar
+
+# MATLAB, Octave, Python
+*.mex*
+*.oct
+*.asv
+octave-workspace
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
