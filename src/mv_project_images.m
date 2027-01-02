@@ -1,5 +1,5 @@
 function Q=mv_project_images(raw,map)
-%MV_PROJECT_IMAGES Apply the PCA coordinates saved by tools/prepare_images.py.
+%MV_PROJECT_IMAGES Apply saved image PCA coordinates from the archived benchmark.
 % Q=mv_project_images(raw,'data/pascal07_1.mat') uses the model's split.
 % For batches reuse map=load(file,'mu','basis'). Input order is DenseHue,
 % DenseSift, Gist, Hsv, Rgb, Lab. Pass the returned views to mvmlpc_apply.

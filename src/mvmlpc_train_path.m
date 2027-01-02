@@ -2,7 +2,7 @@ function [p,h]=mvmlpc_train_path(X,Y,Q,V,user,refit,usePairs)
 %MVMLPC_TRAIN_PATH Fit and freeze a validation-selected PRESS predictor.
 %   [p,h]=mvmlpc_train_path(Xtrain,Ytrain,Xval,Yval,options,false)
 %   [scores,decisions]=mvmlpc_infer(p,Xtest)
-% Use path_options(name,split,format) for the benchmark settings.
+% See README.md for usage and a link to the research archive.
 % Set the seventh argument to false to omit the extra pairwise term.
 % The optional refit freezes all validation choices before adding Q and V.
 if nargin<5,user=struct();end
