@@ -1,7 +1,7 @@
 function [out,info]=mvmlpc_sparse_codes(m,Y,pressShift)
-%MVMLPC_SPARSE_CODES Thin individual TT codes while preserving ridge transfer.
+%MVMLPC_SPARSE_CODES Thin individual codes while preserving ridge transfer.
 %   [s,info]=mvmlpc_sparse_codes(m,Ytrain)
-% m must be an unpacked, joint response-code TT fit with p=q=2. Supply
+% m must be an unpacked, joint response-code fit with p=q=2. Supply
 % exactly its training labels in training order. For PRESS use the third
 % argument D.warm.pressShift from the same design. Validation is unnecessary.
 %
@@ -10,10 +10,10 @@ function [out,info]=mvmlpc_sparse_codes(m,Y,pressShift)
 % to avoid roundoff at ties. The packed predictor already discards these rows.
 if nargin<3,pressShift=[];end
 if ~isstruct(m)||~isfield(m,'X')||isempty(m.X)||~isfield(m,'codeMap')||...
-        ~isfield(m.codeMap,'response')||~strcmp(m.opt.format,'TT')||...
+        ~isfield(m.codeMap,'response')||~any(strcmp(m.opt.format,{'TT','TR','CP'}))||...
         ~strcmp(m.opt.part,'both')||~strcmp(m.opt.penalty,'exclusive')||...
         m.opt.p~=2||m.opt.q~=2||~strcmp(m.opt.transfer,'ridge')
-    error('MV:sparseCodes','Expected a full, joint p=q=2 response-code TT model.');
+    error('MV:sparseCodes','Expected a full, joint p=q=2 response-code TT, TR or CP model.');
 end
 o=m.opt;F=m.F;B=F{end}(1:end-1,:);n=size(B,1);r=size(B,2);
 if ~isequal(size(Y),[n,size(F{1},1)])||~isreal(Y)||any(Y(:)~=0 & Y(:)~=1)
@@ -66,10 +66,16 @@ protected=false(n,r);protected(sub2ind([n r],(1:n)',col))=true;
 merit=abs(B);merit(protected)=Inf;merit(B==0)=-Inf;
 [~,order]=sort(merit,1,'descend');
 counts=sum(B~=0,1);prev=-1;
-for fraction=[.04 .1 .2 .32 .44 .56 .7 .85]
+fractions=[.04 .1 .2 .32 .44 .56 .7 .85];
+% CP can already have very few entries beyond the independent moments.
+% Try progressively smaller deletions, ending at one per eligible column.
+if m.shape.cp,fractions=[fractions .92 .96 .98 .99 .995 1];end
+for fraction=fractions
     mask=protected;
     for j=1:r
-        k=min(n,max(ceil(1.4*d),ceil(fraction*counts(j))));
+        limit=ceil(fraction*counts(j));
+        if m.shape.cp && fraction>.85,limit=min(limit,max(ceil(.85*counts(j)),counts(j)-1));end
+        k=min(n,max(ceil(1.4*d),limit));
         mask(order(1:k,j),j)=true;
     end
     mask=mask&(B~=0);
@@ -92,12 +98,24 @@ for fraction=[.04 .1 .2 .32 .44 .56 .7 .85]
     if nnz(Z)>=nnz(B),continue;end
     % The scores are linear in B for fixed A,C. Reuse the contractions to
     % evaluate a short line search on the original penalized objective.
-    E0=E+readout(T,Z-B,F{1});E1=readout(T,P,F{1});
+    E0=E+readout(T,Z-B,F{1},m.shape);E1=readout(T,P,F{1},m.shape);
     a=sum(E0(:).^2);b=sum(E0(:).*E1(:));c=sum(E1(:).^2);
     best=Inf;step=0;
     for t=(-b/max(c,eps))*(0:.125:1)
         val=a+t*(2*b+t*c)+penalty(Z+t*P);
         if val<best,best=val;step=t;end
+    end
+    if m.shape.cp && fraction>.85 && best+fixed>=start
+        % With small CP products the loss can be nearly flat along P.
+        % Include the squared row norm on the current orthant to set a
+        % trial scale. Evaluate the exact penalty even after sign changes.
+        slope=sum(sign(Z).*P,2);
+        linear=b+o.lambda2*sum(sum(abs(Z),2).*slope);
+        quad=c+o.lambda2*sum(slope.^2);
+        for t=(-linear/max(quad,eps))*[1 .5 .25 .125 .0625]
+            val=a+t*(2*b+t*c)+penalty(Z+t*P);
+            if val<best,best=val;step=t;end
+        end
     end
     if best+fixed>=start,continue;end
     Z=Z+step*P;
@@ -107,7 +125,7 @@ for fraction=[.04 .1 .2 .32 .44 .56 .7 .85]
     err=map_error(M,Z,o,map);
     if ~(err<=1e-10),continue;end
     % Verify by a fresh contraction to avoid accepting cancellation errors.
-    residual=readout(T,Z+shared,F{1})-Y;
+    residual=readout(T,Z+shared,F{1},m.shape)-Y;
     newLoss=sum(residual(:).^2);value=newLoss+penalty(Z)+fixed;
     if ~(value<start),continue;end
     out.F{end}=[Z;shared];out.nonzeros=sum(cellfun(@nnz,out.F));
@@ -126,7 +144,15 @@ end
 err=max(abs([t.W(:)-map.W(:);t.bias(:)-map.bias(:)]));
 end
 
-function S=readout(T,B,A)
-for j=numel(T):-1:1,B=mv_right(T{j},B,1);end
+function S=readout(T,B,A,shape)
+% The TT and TR contractions apply each view to all boundary paths.
+% CP carries one product per component through all views.
+for j=numel(T):-1:1
+    if shape.cp
+        B=T{j}.*B;
+    else
+        B=mv_right(T{j},B,shape.o);
+    end
+end
 S=B*A';
 end

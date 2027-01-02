@@ -76,5 +76,22 @@ if m.opt.tailCoverage>0
     end
     if any(isfinite(tail)),m.rule.tail=tail;end
 end
+% V6 shrinks the best per-label validation F1 cut toward the pooled cut.
+% Smaller validation sets get stronger shrinkage. The gain, force and
+% rare-label fallback remain those of the pooled calibration.
+if isfield(m.opt,'labelShrink') && m.opt.labelShrink
+    [z,id]=sort(S,1,'descend');
+    offsets=(0:d-1)*n;
+    positives=sum(V,1);
+    tp=cumsum(V(id+offsets),1);
+    f1=2*tp./((1:n)'+positives);
+    % Evaluate complete tie groups. On equal F1 choose the higher cut.
+    f1([z(1:end-1,:)==z(2:end,:);false(1,d)])=-Inf;
+    [~,best]=max(f1,[],1);
+    labelCut=(z(best+offsets)-offset)./scale;
+    use=positives>0 & positives<n & z(1,:)>z(end,:) & isfinite(labelCut);
+    weight=.5*n/(n+256);
+    m.rule.threshold(use)=cut+weight*(labelCut(use)-cut);
+end
 val=mlpc_metrics(V,S,mlpc_decide(S,m.rule));
 end

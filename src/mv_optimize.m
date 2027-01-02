@@ -12,16 +12,29 @@ t0=nan(1,m);
 h.objective=zeros(opt.maxIter+1,1); h.steps=zeros(opt.maxIter,m);
 h.trials=zeros(opt.maxIter,m);
 screen=opt.cache && isfield(opt,'fastFit') && opt.fastFit;
-h.screened=0;
+reuse=opt.cache && isfield(opt,'fastSweep') && opt.fastSweep;
+native=reuse && exist('mv_sweep','file')==3 && n>=128;
+h.screened=0;h.reused=0;
 for it=1:opt.maxIter
-    [s,H,T]=mv_forward(X,F,c,F{m}(1:n,:)+F{m}(end,:));
+    if reuse && it>1
+        % The last accepted trial of each view already computed X{v}*C{v}.
+        % Only the B boundary and the cached right products need updating.
+        H{end}=F{m}(1:n,:)+F{m}(end,:);
+        for v=m-2:-1:1
+            if c.cp,H{v}=T{v}.*H{v+1};else,H{v}=mv_right(T{v},H{v+1},c.o);end
+        end
+        s=H{1}*F{1}';
+        h.reused=h.reused+m-2;
+    else
+        [s,H,T]=mv_forward(X,F,c,F{m}(1:n,:)+F{m}(end,:));
+    end
     E=s-Y; f=sum(E(:).^2);
     if it==1, h.objective(1)=f+sum(pen);end
     for j=1:m
         if ~opt.cache && j>1
             [~,H,T]=mv_forward(X,F,c,F{m}(1:n,:)+F{m}(end,:));
         end
-        W=F{j}; g=mv_grad(E,X,F,c,H,T,j);
+        W=F{j}; g=mv_grad(E,X,F,c,H,T,j,native);
         scale=1;
         if j==m
             scale=[ones(n,1);1/n];
@@ -34,11 +47,22 @@ for it=1:opt.maxIter
             step=min(1e5,t0(j)*1.35);
         end
         witness=[];
+        gram=[];
+        if reuse && it==1 && j==1 && size(H{1},2)<=min(512,n)
+            % For block A the exact quadratic remainder uses a small Gram.
+            gram=H{1}'*H{1};
+        end
         for bt=1:48
             tau=step*scale;
             Z=mlpc_prox(W-tau.*g,W,lam(j)*tau,opt);
             delta=Z-W; proj=delta.^2./tau;
             budget=0.5*sum(proj(:));
+            if ~isempty(gram)
+                lower=sum(sum((delta*gram).*delta));
+                if isfinite(lower) && lower>budget+1e-8*max([1 f budget])
+                    h.screened=h.screened+1;step=step/2;continue
+                end
+            end
             if ~isempty(witness)
                 % For the block Jacobian J, the quadratic remainder is
                 % ||J*delta||^2. A unit vector v gives the lower bound
@@ -49,7 +73,7 @@ for it=1:opt.maxIter
                 end
             end
             if opt.cache
-                [S,Zv]=trial(X,F,c,H,T,j,Z,n);
+                [S,Zv]=trial(X,F,c,H,T,j,Z,n,native);
             else
                 temp=F; temp{j}=Z;
                 S=mv_forward(X,temp,c,temp{m}(1:n,:)+temp{m}(end,:));
@@ -71,7 +95,7 @@ for it=1:opt.maxIter
                 % smaller steps in this block. mv_grad computes 2*J'*v.
                 v=R-E; mag=norm(v,'fro');
                 if isfinite(mag) && mag^2>4*budget && mag>1e-8
-                    witness=mv_grad(v,X,F,c,H,T,j)/(2*mag);
+                    witness=mv_grad(v,X,F,c,H,T,j,native)/(2*mag);
                 end
             end
             step=step/2;
@@ -88,7 +112,7 @@ h.zero=cellfun(@(x)1-nnz(x)/numel(x),F);
 h.active=cellfun(@(x)mean(any(x~=0,2)),F);
 end
 
-function [S,Zv]=trial(X,F,c,H,T,j,Z,n)
+function [S,Zv]=trial(X,F,c,H,T,j,Z,n,native)
 Zv=[];
 if j==1,S=H{1}*Z';return;end
 if j==numel(F)
@@ -98,8 +122,13 @@ else
     if ~c.cp, Zv=reshape(Zv,n,c.r(j-1),c.r(j));end
     T{j-1}=Zv;
 end
-for i=min(j-1,numel(X)):-1:1
-    if c.cp, b=T{i}.*b;else, b=mv_right(T{i},b,c.o);end
+k=min(j-1,numel(X));
+if native
+    b=mv_sweep(T,b,k,c.o*(~c.cp),0);
+else
+    for i=k:-1:1
+        if c.cp,b=T{i}.*b;else,b=mv_right(T{i},b,c.o);end
+    end
 end
 S=b*F{1}';
 end

@@ -1,10 +1,11 @@
-function [Z,maps]=mv_prepare(X,Y,mode,reuse,fast)
+function [Z,maps]=mv_prepare(X,Y,mode,reuse,fast,pivots)
 % Fit centering, projection and optional kernel features on training rows.
 % mode 'pca' uses 90% train variance, 'lift' adds a two-bandwidth Nystrom map,
 % 'image' accepts train-projected PCs, 'linear' accepts raw numeric views.
 % Set reuse=false to benchmark the two-pass training transform.
 if nargin<4,reuse=true;end
 if nargin<5,fast=false;end
+if nargin<6,pivots=[];end
 native=fast&&exist('mv_rbf_mex','file')==3;
 [X,n,d]=mv_views(X);
 maps=cell(size(X));Z=cell(size(X));
@@ -66,10 +67,20 @@ for i=1:numel(X)
             R=B(randperm(n,min(n,limit)),:);
             D=max(0,sum(R.^2,2)+sum(R.^2,2)'-2*(R*R'));
             K=(exp(-D)+exp(-.25*D))*.5;
-            [U,S]=eig((K+K')/2);
-            m.white=U./sqrt(max(1e-5,diag(S)))';
+            % Within a compact ridge fit, rotating the whitened kernel
+            % coordinates leaves the linear pivot rows of the QR intact.
+            % Narrow linear blocks must keep the original basis.
+            if ~isempty(pivots) && fast && size(B,2)>=pivots && ...
+                    size(K,1)>=128 && exist('mv_sym_mex','file')==3
+                [U,values]=mv_sym_mex((K+K')/2);
+            else
+                [U,S]=eig((K+K')/2);values=diag(S);
+            end
+            m.white=U./sqrt(max(1e-5,values))';
             m.landmarks=R;
-            if native
+            if ~isempty(pivots) && fast && exist('mv_lift_mex','file')==3
+                W=mv_lift_mex(B,sum(R.^2,2),B*(2*R)')*m.white;
+            elseif native
                 W=mv_rbf_mex(sum(B.^2,2),sum(R.^2,2),2*(B*R'))*m.white;
             else
                 D=max(0,sum(B.^2,2)+sum(R.^2,2)'-2*(B*R'));
