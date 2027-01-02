@@ -1,9 +1,11 @@
-function check_response_structure(file,names,splits)
+function check_response_structure(file,names,splits,options)
 %CHECK_RESPONSE_STRUCTURE Isolate TT regularization and high-order paths.
+% For V5 use check_response_structure('press_structure.csv',[],[],@press_options).
 % Use 60/20/20 throughout. Measure full fitted cores before any packing.
 if nargin<1,file='response_structure.csv';end
 if nargin<2||isempty(names),names={'emotions','plant','scene','pascal07','mirflickr'};end
-if nargin<3,splits=1:5;end
+if nargin<3||isempty(splits),splits=1:5;end
+if nargin<4,options=@response_options;end
 state=rng;restore=onCleanup(@()rng(state)); %#ok<NASGU>
 fid=fopen(file,'w');assert(fid>0);guard=onCleanup(@()fclose(fid)); %#ok<NASGU>
 fprintf(fid,['dataset,split,penalty,lambda1,lambda2,initial_objective,final_objective,' ...
@@ -12,7 +14,8 @@ fprintf(fid,['dataset,split,penalty,lambda1,lambda2,initial_objective,final_obje
 for d=1:numel(names)
     name=names{d};
     for k=splits
-        o=response_options(name,k,'TT');
+        o=options(name,k,'TT');
+        if o.pressCodes,o.fastFit=true;end
         [X,Y,I,J,T]=mv_data(name,k,true);
         ix=@(i)cellfun(@(x)x(i,:),X,'UniformOutput',false);
         [D,Q]=mv_design(ix(I),Y(I,:),ix(J),o);
