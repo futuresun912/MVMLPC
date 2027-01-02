@@ -17,4 +17,8 @@ test_press();
 test_sparse5();
 test_fit5();
 test_infer5();
+test_design6();
+test_fit6();
+test_sparse6();
+test_shrink6();
 end

@@ -4,11 +4,13 @@ MATLAB and GNU Octave implementation of **Multi-View Multi-Label Personalized Cl
 
 This independent implementation includes single-view MLPC, multi-view MVMLPC, tensor train (TT), tensor ring (TR), CP and the four exclusive penalty settings. The original geometric-median transfer is the default. An optional ridge map predicts individual tensor codes without searching the training set. See [model, extensions and controls](docs/method.md).
 
-The optional [V5 configuration](docs/press.md) uses a leave-one-out ridge correction when learning to predict individual tensor codes. On five public datasets it exceeded all **60 comparable Table 6 means** under each training budget. Relative to [V4](docs/response.md), 44/60 means improved with 60% training and 50/60 after an 80% refit. Pascal07 declined slightly on average. See the [per-metric comparison](results/press_comparison.csv) and [personalization controls](docs/press.md#matched-results).
+The optional [V6 configuration](docs/shrink.md) combines [V5 PRESS transfer](docs/press.md) with per-label thresholds fitted on validation data. On five public datasets, all **60 comparable Table 6 means** were exceeded at both 60% training and 80% refit. Mean macro F1 rose from 0.5285 to 0.5369 and from 0.5388 to 0.5469, respectively. Most gains came from Pascal07 and MIRFlickr. Emotions declined on average and example AUC was unchanged. See [all metric comparisons](results/shrink_comparison.csv) and [matched controls](docs/shrink.md#how-much-do-individual-codes-contribute).
 
-On 25 matched TT splits, V5 batch prediction was **1.22× to 1.27× faster** by median CPU time across two runs. Total training time varied with run order. Optional [TT sparsification](docs/press.md#sparsity) increased the fraction of zeros in the full training factors from 12.02% to 79.96% without changing predictions on these splits.
+For comparisons across TT, TR and CP, use [`mvmlpc_train_formats`](docs/shrink.md#training-three-formats). Sharing feature construction reduced total training CPU time by **53.3%** on the first split of each dataset. All 15 models matched separate V6 fits exactly.
 
-These are [replacement holdouts](docs/data.md). The original split indices and matching EmoDB and Yahoo versions remain unavailable. Tests on two [alternative versions](docs/press.md#additional-checks) are reported separately. See the [V4 comparisons](results/response_comparison.csv), [V3 study](docs/adaptive.md) and [earlier results](docs/results.md) for the Weber baseline, single-view experiments and additional controls.
+On [25 single-format TT splits](docs/shrink.md#single-format-training) the median speedup over V5 was 1.37×. Total CPU time rose 8.0% due to slower MIRFlickr fits. Optional [training-factor sparsification](docs/shrink.md#training-factor-sparsity) gave 79.96% zeros for TT, 87.26% for TR and 95.64% for CP with unchanged predictions in the paired studies. It adds training work. For deployment use the [frozen predictor](docs/press.md).
+
+These are [replacement holdouts](docs/data.md). The original split indices and matching EmoDB and Yahoo versions remain unavailable. The [supplementary experiments](docs/shrink.md#checks-on-other-partitions) cover additional folds and two alternative dataset versions. See [V5](results/press_comparison.csv), [V4](results/response_comparison.csv), [V3](docs/adaptive.md) and [earlier results](docs/results.md) for previous comparisons, the Weber baseline and single-view experiments.
 
 ## Start without downloads
 
@@ -20,7 +22,7 @@ setup_mvmlpc
 run_public('smoke')
 ```
 
-For faster CPU execution, run `build_mvmlpc`, `build_mv_design` and `build_mv_infer` in order, then repeat `run_tests`. The last two builds add an optional LAPACK solver and tiled BLAS inference. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
+For faster CPU execution, run `build_mvmlpc`, `build_mv_design`, `build_mv_infer` and `build_mv_sweep` in order, then repeat `run_tests`. The last three builds add a LAPACK solver, tiled BLAS inference and batched tensor contractions. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
 
 ## Try a real dataset
 
@@ -33,6 +35,8 @@ python tools/prepare_benchmarks.py --subset emotions
 
 ```matlab
 setup_mvmlpc
+% V6 label calibration and optional accelerated fitting
+[p6, metrics6, history6] = demo_shrink('emotions',1,'TT',false);
 % V5 PRESS transfer with optional TT sparsification, 60/20/20 split
 [p5, metrics5, history5] = demo_press('emotions',1,'TT',false,true);
 % V4 response-based codes with the frozen predictor
@@ -76,6 +80,12 @@ python tools/response_report.py
 python tools/check_response.py
 python tools/press_report.py
 python tools/check_press.py
+python tools/shrink_report.py
+python tools/check_shrink6.py
+python tools/check_deployment6.py
+python tools/check_fit6.py
+python tools/check_formats6.py
+python tools/check_sparse6.py
 ```
 
 To reproduce both earlier ridge protocols, prepare all public inputs using `python tools/prepare_benchmarks.py`, then run the following. Use new output folders after changing code, data or options. Completed jobs in a folder are reused.
