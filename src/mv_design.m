@@ -38,7 +38,8 @@ if divide && nnz(abs(cost-cost(j))<=1e-12*max(1,abs(cost(j))))>1
 end
 W=U*(B./(e+a(j)));
 if ~primal,W=A'*W;end
-L=size(Y,2);
+press=isfield(o,'pressCodes') && o.pressCodes;
+L=size(Y,2);target=R;
 if isempty(o.rank)
     if numel(X)==1,k=min(64,L);elseif n>4000,k=min(L,8);else,k=min(16,L);end
 else,k=min(o.rank,L);end
@@ -51,9 +52,11 @@ if k<L
         V=V(:,1:min(k,size(V,2)));
         P=scale'.*V;
         W=(W./scale)*V;
+        if press,target=(R./scale)*V;end
     else
         [~,s,P]=svd(A*W,'econ');P=P(:,1:min(k,size(P,2)));
         W=W*P;
+        if press,target=R*P;end
     end
     if divide
         sv=[diag(s);0];gaps=-diff(sv);
@@ -63,6 +66,9 @@ if k<L
     end
 else,P=eye(L);end
 
+if press
+    [shift,leverage]=mv_press_shift(A,U,e,a(j),primal,target-A*W);
+end
 C=mat2cell(W,width,size(P,2)); b=mat2cell(center,1,width);
 for v=1:numel(C)
     offset=-b{v}*C{v};
@@ -80,4 +86,8 @@ for v=1:numel(C)
     C{v}=[C{v};offset];
 end
 D.warm=struct('W',{reshape(C,1,[])},'U',P,'mu',mu,'ridge',a(j),'gcv',cost);
+if press
+    D.warm.pressShift=shift;
+    D.warm.leverage=leverage;
+end
 end

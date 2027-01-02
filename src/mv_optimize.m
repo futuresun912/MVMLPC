@@ -11,6 +11,8 @@ pen=lam.*cellfun(@(w)mlpc_penalty(w,opt),F);
 t0=nan(1,m);
 h.objective=zeros(opt.maxIter+1,1); h.steps=zeros(opt.maxIter,m);
 h.trials=zeros(opt.maxIter,m);
+screen=opt.cache && isfield(opt,'fastFit') && opt.fastFit;
+h.screened=0;
 for it=1:opt.maxIter
     [s,H,T]=mv_forward(X,F,c,F{m}(1:n,:)+F{m}(end,:));
     E=s-Y; f=sum(E(:).^2);
@@ -31,19 +33,30 @@ for it=1:opt.maxIter
         else
             step=min(1e5,t0(j)*1.35);
         end
+        witness=[];
         for bt=1:48
             tau=step*scale;
             Z=mlpc_prox(W-tau.*g,W,lam(j)*tau,opt);
+            delta=Z-W; proj=delta.^2./tau;
+            budget=0.5*sum(proj(:));
+            if ~isempty(witness)
+                % For the block Jacobian J, the quadratic remainder is
+                % ||J*delta||^2. A unit vector v gives the lower bound
+                % <J'*v,delta>^2 by Cauchy-Schwarz. Only reject with slack.
+                lower=sum(witness(:).*delta(:))^2;
+                if isfinite(lower) && lower>budget+1e-8*max([1 f budget])
+                    h.screened=h.screened+1;step=step/2;continue
+                end
+            end
             if opt.cache
                 [S,Zv]=trial(X,F,c,H,T,j,Z,n);
             else
                 temp=F; temp{j}=Z;
                 S=mv_forward(X,temp,c,temp{m}(1:n,:)+temp{m}(end,:));
             end
-            R=S-Y; f1=sum(R(:).^2); delta=Z-W;
-            proj=delta.^2./tau;
+            R=S-Y; f1=sum(R(:).^2);
             % The design is linear in any one block. Test exact curvature.
-            if isfinite(f1) && f1<=f+sum(delta(:).*g(:))+0.5*sum(proj(:))+eps(max(1,f))*8
+            if isfinite(f1) && f1<=f+sum(delta(:).*g(:))+budget+eps(max(1,f))*8
                 pj=lam(j)*mlpc_penalty(Z,opt);
                 if f1+pj<=f+pen(j)
                     F{j}=Z; E=R; f=f1; pen(j)=pj;
@@ -52,6 +65,14 @@ for it=1:opt.maxIter
                     break
                 end
                 if norm(delta,'fro')<=1e-12*max(1,norm(W,'fro')),break;end
+            end
+            if screen && it==1 && bt==1 && j>1 && j<m
+                % The first oversized trial supplies a direction for all
+                % smaller steps in this block. mv_grad computes 2*J'*v.
+                v=R-E; mag=norm(v,'fro');
+                if isfinite(mag) && mag^2>4*budget && mag>1e-8
+                    witness=mv_grad(v,X,F,c,H,T,j)/(2*mag);
+                end
             end
             step=step/2;
         end

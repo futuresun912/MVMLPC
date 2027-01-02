@@ -10,7 +10,14 @@ m=struct('X',{D.X},'maps',{D.maps},'F',{F},'shape',c,'opt',o,'gain',1,...
 if isfield(o,'transfer')&&strcmp(o.transfer,'ridge')&&~strcmp(o.part,'global')
     if isfield(o,'responseCodes') && o.responseCodes
         views=cellfun(@(x)x(:,1:end-1),D.X,'UniformOutput',false);
-        [Z,t]=mv_response_features(horzcat(views{:}),D.warm,true);
+        if isfield(o,'pressCodes') && o.pressCodes
+            if ~isfield(D.warm,'pressShift')
+                error('MV:pressDesign','Rebuild the training design with pressCodes=true.');
+            end
+            [Z,t]=mv_response_features(horzcat(views{:}),D.warm,true,D.warm.pressShift);
+        else
+            [Z,t]=mv_response_features(horzcat(views{:}),D.warm,true);
+        end
         m.codeMap=mv_code_fit({[Z,ones(size(Z,1),1)]},F{end}(1:end-1,:),o.codeRidge);
         m.codeMap.response=t;
     else
@@ -18,6 +25,12 @@ if isfield(o,'transfer')&&strcmp(o.transfer,'ridge')&&~strcmp(o.part,'global')
     end
 else
     m.gram=mv_gram(F,c);
+end
+% Optional training-only support reduction. Keep the solver trace intact.
+if isfield(o,'sparseCodes') && o.sparseCodes
+    shift=[];
+    if o.pressCodes,shift=D.warm.pressShift;end
+    [m,h.sparsification]=mvmlpc_sparse_codes(m,D.Y,shift);
 end
 m.dense=size(D.Y,2)*(size(D.Y,1)+1)*prod(cellfun(@(z)size(z,2),D.X));
 end

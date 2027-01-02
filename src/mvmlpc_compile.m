@@ -1,7 +1,11 @@
-function p=mvmlpc_compile(m)
+function p=mvmlpc_compile(m,tiled)
 %MVMLPC_COMPILE Freeze a calibrated ridge or global model for inference.
 % Use mvmlpc_infer(p,Q) only. Compression is one-way, so retain the original
 % model for diagnostic scores, refitting, recalibration or pruning.
+% Pass true as the second argument to allow the optional BLAS tile kernel.
+% This changes execution only. The model still runs without a compiler.
+if nargin<2,tiled=false;end
+validateattributes(tiled,{'logical'},{'scalar'});
 if ~isstruct(m) || ~isfield(m,'opt') || isempty(m.rule) || ...
         ~(isfield(m,'codeMap') || strcmp(m.opt.part,'global'))
     error('MV:compile','Expected a calibrated ridge or global model.');
@@ -18,6 +22,7 @@ end
 % words, PRESS, plain linear and uncompressed features keep the standard map.
 p.fused=all(cellfun(@(x)isfield(x,'fused') && x.fused,p.maps));
 if ~p.fused,return;end
+if tiled,p.tiled=true;end
 for v=1:numel(p.maps)
     a=p.maps{v};k=size(a.landmarks,2);
     a.norm2=sum(a.landmarks.^2,2);

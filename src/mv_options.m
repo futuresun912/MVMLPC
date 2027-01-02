@@ -5,7 +5,7 @@ o=struct('format','TT','mode','lift','part','both','penalty','exclusive',...
     'cache',true,'fastProx',true,'seed',17,'rank',[],'k',5,...
     'gains',[.05 .25 .5 1],'ridge',[.06 .25 1],'warm',true,'compact',true,'balance',false,...
     'transfer','weber','codeRidge',.1,'standardizeRank',false,'adaptive',false,'tailCoverage',0,'fastDesign',false,...
-    'responseCodes',false);
+    'responseCodes',false,'pressCodes',false,'fastFit',false,'sparseCodes',false);
 if nargin==0,return;end
 if ~isstruct(user)||~isscalar(user),error('MV:options','Expected one options structure.');end
 keys=fieldnames(user);
@@ -21,7 +21,14 @@ assert(any(strcmp(o.part,{'local','global','both'}))&&any(strcmp(o.format,{'TT',
 assert(any(strcmp(o.mode,{'pca','lift','linear','image','press'}))&&any(strcmp(o.penalty,{'exclusive','ridge'})));
 for a={'p','q','maxIter','k'},validateattributes(o.(a{1}),{'numeric'},{'real','scalar','integer','finite','positive'});end
 assert(ismember(o.p,[1,2])&&ismember(o.q,[1,2]));
-for a={'cache','fastProx','warm','compact','balance','standardizeRank','adaptive','fastDesign','responseCodes'},validateattributes(o.(a{1}),{'logical'},{'scalar'});end
+for a={'cache','fastProx','warm','compact','balance','standardizeRank','adaptive','fastDesign','responseCodes','pressCodes','fastFit','sparseCodes'},validateattributes(o.(a{1}),{'logical'},{'scalar'});end
+if o.sparseCodes && ~(o.responseCodes && strcmp(o.format,'TT') && ...
+        strcmp(o.part,'both') && strcmp(o.penalty,'exclusive') && o.p==2 && o.q==2)
+    error('MV:sparseCodes','Sparsification needs joint, exclusive response TT with p=q=2.');
+end
+if o.pressCodes && ~o.responseCodes
+    error('MV:pressCodes','PRESS transfer requires responseCodes=true.');
+end
 if o.responseCodes && (~o.warm || ~strcmp(o.transfer,'ridge'))
     error('MV:response','Response codes need warm=true and ridge transfer.');
 end

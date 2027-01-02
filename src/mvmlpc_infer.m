@@ -6,8 +6,15 @@ if nargin<3,strict=false;end
 if ~isfield(p,'kind') || ~strcmp(p.kind,'compiled')
     error('MV:infer','Use mvmlpc_compile before inference.');
 end
+tiled=false;
 if p.fused
-    Z=project(Q,p.maps,strict);
+    if ~strict && isfield(p,'tiled') && p.tiled && exist('mv_tile_mex','file')==3 && ...
+            iscell(Q) && all(cellfun('isclass',Q(:),'double')) && ~any(cellfun(@issparse,Q(:)))
+        Z=mv_tile_mex(Q,p.maps);
+        tiled=true;
+    else
+        Z=project(Q,p.maps,strict);
+    end
 else
     Z=mv_transform(Q,p.maps,true);
 end
@@ -18,15 +25,19 @@ else
     u=p.F{end}+p.gain*mv_codes(p,Z);
 end
 c=p.shape;
-for v=numel(Z):-1:1
-    T=full(Z{v}*p.F{v+1});
-    Z{v}=[];
-    if c.cp
-        u=T.*u;
-    else
-        u=mv_right(reshape(T,n,c.r(v),c.r(v+1)),u,c.o);
+if tiled && ~c.cp
+    u=mv_tile_mex(Z,p.F,u,c.o);
+else
+    for v=numel(Z):-1:1
+        T=full(Z{v}*p.F{v+1});
+        Z{v}=[];
+        if c.cp
+            u=T.*u;
+        else
+            u=mv_right(reshape(T,n,c.r(v),c.r(v+1)),u,c.o);
+        end
+        T=[];
     end
-    T=[];
 end
 S=u*p.F{1}';
 if nargout>1,H=mlpc_decide(S,p.rule);end
