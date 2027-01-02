@@ -14,10 +14,12 @@ if isempty(o.rank)
     if numel(X)==1,k=min(64,L);elseif n>4000,k=min(L,8);else,k=min(16,L);end
 else,k=min(o.rank,L);end
 % Leave enough unrotated linear columns for the compact QR pivots.
+cap=[];
+if isfield(o,'landmarkLimit'),cap=o.landmarkLimit;end
 if lean
-    [Z,maps]=mv_prepare(X,Y,o.mode,true,fast,k+8);
+    [Z,maps]=mv_prepare(X,Y,o.mode,true,fast,k+8,cap);
 else
-    [Z,maps]=mv_prepare(X,Y,o.mode,true,fast);
+    [Z,maps]=mv_prepare(X,Y,o.mode,true,fast,[],cap);
     Zval=mv_transform(Q,maps,fast);
 end
 D=struct('X',{Z},'Y',Y,'maps',{maps},'warm',[]);
@@ -88,7 +90,12 @@ if k<L
 else,P=eye(L);end
 
 if press
-    [shift,leverage]=mv_press_shift(A,U,e,a(j),primal,target-A*W);
+    gram=[];
+    if isfield(o,'fastPress') && o.fastPress && primal && n>=3*size(A,2)
+        gram=G;
+    end
+    [shift,leverage]=mv_press_shift(A,U,e,a(j),primal,target-A*W,gram);
+    clear gram
 end
 clear A G U B
 C=mat2cell(W,width,size(P,2)); b=mat2cell(center,1,width);

@@ -6,5 +6,9 @@ o=mv_options(user);
 [D,Z]=mv_design(X,Y,Q,o);
 [m,h]=mv_train(D,o);
 [G,L]=mv_scores(m,Z);
-[m,h.validation]=mv_validate(m,D.Y,full(double(V)),G,L);
+if nargout>1
+    [m,h.validation]=mv_validate(m,D.Y,full(double(V)),G,L);
+else
+    m=mv_validate(m,D.Y,full(double(V)),G,L);
+end
 end

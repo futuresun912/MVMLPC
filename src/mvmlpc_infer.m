@@ -1,16 +1,21 @@
 function [S,H]=mvmlpc_infer(p,Q,strict)
 %MVMLPC_INFER Predict a batch with a frozen mvmlpc_compile model.
 % The optional one-exp kernel can differ by roundoff near decision ties.
-% Pass strict=true to use the reference two-exp kernel.
+% Pass strict=true to use the reference two-exp kernel and disable batching.
 if nargin<3,strict=false;end
 if ~isfield(p,'kind') || ~strcmp(p.kind,'compiled')
     error('MV:infer','Use mvmlpc_compile before inference.');
 end
-tiled=false;
+tiled=false;batch=false;
 if p.fused
     if ~strict && isfield(p,'tiled') && p.tiled && exist('mv_tile_mex','file')==3 && ...
             iscell(Q) && all(cellfun('isclass',Q(:),'double')) && ~any(cellfun(@issparse,Q(:)))
-        Z=mv_tile_mex(Q,p.maps);
+        batch=isfield(p,'batch') && p.batch && exist('mv_batch_mex','file')==3;
+        if batch
+            [Z,u]=mv_batch_mex(Q,p.maps,p.codeMap,p.gain,p.F{end});
+        else
+            Z=mv_tile_mex(Q,p.maps);
+        end
         tiled=true;
     else
         Z=project(Q,p.maps,strict);
@@ -21,7 +26,7 @@ end
 n=size(Z{1},1);
 if p.gain==0
     u=repmat(p.F{end},n,1);
-else
+elseif ~batch
     u=p.F{end}+p.gain*mv_codes(p,Z);
 end
 c=p.shape;

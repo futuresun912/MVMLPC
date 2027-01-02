@@ -112,6 +112,9 @@ mxArray *project(const mxArray *a,const mxArray *map,Size n,Size views) {
         }
         // Overwrite twice-dot with the same one-exp kernel used by V4.
         multiply(count,k,l,b,mxGetPr(r),kernel,true);
+#ifdef MV_BATCH
+        radial(kernel,count,l,norm,norms,true);
+#else
         for (Size j=0;j<l;++j) {
             double *col=kernel+count*j;
             for (Size i=0;i<count;++i) {
@@ -121,6 +124,7 @@ mxArray *project(const mxArray *a,const mxArray *map,Size n,Size views) {
                 col[i]=.5*(y*y+x);
             }
         }
+#endif
         multiply(count,k,t,b,linear,part);
         multiply(count,l,t,kernel,mxGetPr(w),lift);
         for (Size j=0;j<t;++j) {
@@ -138,6 +142,7 @@ mxArray *project(const mxArray *a,const mxArray *map,Size n,Size views) {
     return result;
 }
 
+#ifndef MV_BATCH
 mxArray *contract(const mxArray *Z, const mxArray *F, const mxArray *boundary, const mxArray *order) {
     require(mxIsCell(Z) && mxIsCell(F) && matrix(boundary) && !mxIsEmpty(boundary));
     const Size views=mxGetNumberOfElements(Z);
@@ -183,27 +188,37 @@ mxArray *contract(const mxArray *Z, const mxArray *F, const mxArray *boundary, c
     }
     return next;
 }
-}
+#endif
 
-void mexFunction(int nlhs,mxArray **out,int nrhs,const mxArray **in) {
-    if (nrhs==4 && nlhs==1) {
-        // Second phase. Contract the estimated sample code after mv_codes.
-        out[0]=contract(in[0],in[1],in[2],in[3]);
-        return;
-    }
-    if (nlhs!=1 || nrhs!=2 || !mxIsCell(in[0]) || !mxIsCell(in[1]) ||
+mxArray *projectAll(const mxArray *const *in) {
+    if (!mxIsCell(in[0]) || !mxIsCell(in[1]) ||
         mxIsEmpty(in[0]) || mxGetNumberOfDimensions(in[0])!=2 ||
         (mxGetM(in[0])!=1 && mxGetN(in[0])!=1) ||
         mxGetNumberOfElements(in[0])!=mxGetNumberOfElements(in[1]))
-        mexErrMsgIdAndTxt("MV:views","Use Z=mv_tile_mex(views,maps) with matching cells.");
+        mexErrMsgIdAndTxt("MV:views","Expected matching view and map cells.");
     const Size views=mxGetNumberOfElements(in[0]);
-    out[0]=mxCreateCellMatrix(1,views);
+    mxArray *out=mxCreateCellMatrix(1,views);
     Size n=0;
     for (Size i=0;i<views;++i) {
         const mxArray *a=mxGetCell(in[0],i);
         if (!matrix(a) || mxIsEmpty(a))
             mexErrMsgIdAndTxt("MV:features","Expected real nonempty dense double views.");
         if (i==0) n=mxGetM(a);
-        mxSetCell(out[0],i,project(a,mxGetCell(in[1],i),n,views));
+        mxSetCell(out,i,project(a,mxGetCell(in[1],i),n,views));
     }
+    return out;
 }
+}
+
+#ifndef MV_BATCH
+void mexFunction(int nlhs,mxArray **out,int nrhs,const mxArray **in) {
+    if (nrhs==4 && nlhs==1) {
+        // Second phase. Contract the estimated sample code after mv_codes.
+        out[0]=contract(in[0],in[1],in[2],in[3]);
+        return;
+    }
+    if (nlhs!=1 || nrhs!=2)
+        mexErrMsgIdAndTxt("MV:views","Use Z=mv_tile_mex(views,maps) with matching cells.");
+    out[0]=projectAll(in);
+}
+#endif

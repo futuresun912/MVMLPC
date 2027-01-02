@@ -5,7 +5,8 @@ o=struct('format','TT','mode','lift','part','both','penalty','exclusive',...
     'cache',true,'fastProx',true,'seed',17,'rank',[],'k',5,...
     'gains',[.05 .25 .5 1],'ridge',[.06 .25 1],'warm',true,'compact',true,'balance',false,...
     'transfer','weber','codeRidge',.1,'standardizeRank',false,'adaptive',false,'tailCoverage',0,'fastDesign',false,...
-    'responseCodes',false,'pressCodes',false,'fastFit',false,'leanDesign',false,'fastSweep',false,'labelShrink',false,'sparseCodes',false);
+    'responseCodes',false,'pressCodes',false,'fastFit',false,'leanDesign',false,'fastSweep',false,'labelShrink',false,'sparseCodes',false,...
+    'landmarkLimit',[],'fastPress',false,'stableCut',false);
 if nargin==0,return;end
 if ~isstruct(user)||~isscalar(user),error('MV:options','Expected one options structure.');end
 keys=fieldnames(user);
@@ -21,7 +22,14 @@ assert(any(strcmp(o.part,{'local','global','both'}))&&any(strcmp(o.format,{'TT',
 assert(any(strcmp(o.mode,{'pca','lift','linear','image','press'}))&&any(strcmp(o.penalty,{'exclusive','ridge'})));
 for a={'p','q','maxIter','k'},validateattributes(o.(a{1}),{'numeric'},{'real','scalar','integer','finite','positive'});end
 assert(ismember(o.p,[1,2])&&ismember(o.q,[1,2]));
-for a={'cache','fastProx','warm','compact','balance','standardizeRank','adaptive','fastDesign','responseCodes','pressCodes','fastFit','leanDesign','fastSweep','labelShrink','sparseCodes'},validateattributes(o.(a{1}),{'logical'},{'scalar'});end
+for a={'cache','fastProx','warm','compact','balance','standardizeRank','adaptive','fastDesign','responseCodes','pressCodes','fastFit','leanDesign','fastSweep','labelShrink','sparseCodes','fastPress','stableCut'},validateattributes(o.(a{1}),{'logical'},{'scalar'});end
+if ~isempty(o.landmarkLimit)
+    validateattributes(o.landmarkLimit,{'numeric'},{'real','finite','integer','scalar','positive'});
+    o.landmarkLimit=double(o.landmarkLimit);
+end
+if o.stableCut && (~o.adaptive || o.labelShrink)
+    error('MV:stableCut','Use stableCut with adaptive=true and labelShrink=false.');
+end
 if o.labelShrink && ~o.adaptive
     error('MV:labelShrink','Use labelShrink with adaptive calibration.');
 end

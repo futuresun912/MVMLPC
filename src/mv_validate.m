@@ -2,7 +2,11 @@ function [m,val]=mv_validate(m,Y,V,G,L)
 if isempty(V)||~isequal(size(G),size(V))||any(V(:)~=0&V(:)~=1)
     error('MV:validation','Expected aligned binary validation labels.');end
 if isfield(m.opt,'adaptive') && m.opt.adaptive
-    [m,val]=mv_adaptive(m,Y,V,G,L);
+    if nargout>1
+        [m,val]=mv_adaptive(m,Y,V,G,L);
+    else
+        m=mv_adaptive(m,Y,V,G,L);
+    end
     return
 end
 gains=m.opt.gains(:)';

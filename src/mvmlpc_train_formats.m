@@ -14,7 +14,11 @@ for tag={'TT','TR','CP'}
     key=tag{1};o.format=key;
     [m,h]=mv_train(D,o);
     [G,L]=mv_scores(m,Z);
-    [m,h.validation]=mv_validate(m,D.Y,full(double(V)),G,L);
+    if nargout>1
+        [m,h.validation]=mv_validate(m,D.Y,full(double(V)),G,L);
+    else
+        m=mv_validate(m,D.Y,full(double(V)),G,L);
+    end
     if refit
         models.(key)=struct('rule',m.rule,'gain',m.gain);
     else

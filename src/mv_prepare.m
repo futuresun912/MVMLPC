@@ -1,4 +1,4 @@
-function [Z,maps]=mv_prepare(X,Y,mode,reuse,fast,pivots)
+function [Z,maps]=mv_prepare(X,Y,mode,reuse,fast,pivots,cap)
 % Fit centering, projection and optional kernel features on training rows.
 % mode 'pca' uses 90% train variance, 'lift' adds a two-bandwidth Nystrom map,
 % 'image' accepts train-projected PCs, 'linear' accepts raw numeric views.
@@ -6,6 +6,7 @@ function [Z,maps]=mv_prepare(X,Y,mode,reuse,fast,pivots)
 if nargin<4,reuse=true;end
 if nargin<5,fast=false;end
 if nargin<6,pivots=[];end
+if nargin<7,cap=[];end
 native=fast&&exist('mv_rbf_mex','file')==3;
 [X,n,d]=mv_views(X);
 maps=cell(size(X));Z=cell(size(X));
@@ -64,7 +65,11 @@ for i=1:numel(X)
         B=B/m.rms;
         if strcmp(mode,'lift')||strcmp(mode,'image')
             limit=512;if strcmp(mode,'image'),limit=96;end
-            R=B(randperm(n,min(n,limit)),:);
+            % Draw the original sample for every view. A budget uses a
+            % nested prefix without shifting later views' random streams.
+            selected=randperm(n,min(n,limit));
+            if ~isempty(cap),selected=selected(1:min(end,cap));end
+            R=B(selected,:);
             D=max(0,sum(R.^2,2)+sum(R.^2,2)'-2*(R*R'));
             K=(exp(-D)+exp(-.25*D))*.5;
             % Within a compact ridge fit, rotating the whitened kernel
