@@ -21,4 +21,8 @@ test_design6();
 test_fit6();
 test_sparse6();
 test_shrink6();
+test_calibrate7();
+test_budget7();
+test_infer7();
+test_structure7();
 end

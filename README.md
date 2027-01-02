@@ -4,13 +4,16 @@ MATLAB and GNU Octave implementation of **Multi-View Multi-Label Personalized Cl
 
 This independent implementation includes single-view MLPC, multi-view MVMLPC, tensor train (TT), tensor ring (TR), CP and the four exclusive penalty settings. The original geometric-median transfer is the default. An optional ridge map predicts individual tensor codes without searching the training set. See [model, extensions and controls](docs/method.md).
 
-The optional [V6 configuration](docs/shrink.md) combines [V5 PRESS transfer](docs/press.md) with per-label thresholds fitted on validation data. On five public datasets, all **60 comparable Table 6 means** were exceeded at both 60% training and 80% refit. Mean macro F1 rose from 0.5285 to 0.5369 and from 0.5388 to 0.5469, respectively. Most gains came from Pascal07 and MIRFlickr. Emotions declined on average and example AUC was unchanged. See [all metric comparisons](results/shrink_comparison.csv) and [matched controls](docs/shrink.md#how-much-do-individual-codes-contribute).
+## Latest results
 
-For comparisons across TT, TR and CP, use [`mvmlpc_train_formats`](docs/shrink.md#training-three-formats). Sharing feature construction reduced total training CPU time by **53.3%** on the first split of each dataset. All 15 models matched separate V6 fits exactly.
+The [V7 configuration](docs/budget.md) averages thresholds fitted on validation data. Across Emotions, Plant, Scene, Pascal07 and MIRFlickr it exceeded **60 of 60 comparable Table 6 means** at both 60% training and 80% refit. Both budgets use the same 60 targets. Mean macro F1 rose from 0.5369 to 0.5393 and from 0.5469 to 0.5490 relative to [V6](docs/shrink.md). Example AUC is unchanged. Scene declined slightly on average. The [new small-task rotations](docs/budget.md#fresh-rotations-and-sparsity) show little overall difference from V6. See [all comparisons](results/budget_comparison.csv).
 
-On [25 single-format TT splits](docs/shrink.md#single-format-training) the median speedup over V5 was 1.37×. Total CPU time rose 8.0% due to slower MIRFlickr fits. Optional [training-factor sparsification](docs/shrink.md#training-factor-sparsity) gave 79.96% zeros for TT, 87.26% for TR and 95.64% for CP with unchanged predictions in the paired studies. It adds training work. For deployment use the [frozen predictor](docs/press.md).
+- **Prediction.** [Batch inference](docs/budget.md#batch-prediction) achieved a median 1.355× speedup over V6 tiled prediction on 15 models with identical decisions. Scene CP was slower.
+- **Training.** The [compact TT option](docs/budget.md#lower-training-budget) gave a median 1.68× speedup over V6 and 38.2% smaller frozen predictors across 25 pairs. Its mean metric value fell by 0.00725 relative to full V7. For TT, TR and CP together, [sharing one feature design](docs/shrink.md#training-three-formats) saved 53.3% of CPU time on five V6 first-split comparisons.
+- **Ablations.** [Personalization](docs/budget.md#personalized-and-structural-controls) improved 57 of 60 means over disabling the local term at 60% training. Exclusive regularization increased sparsity. Its predictive effect and that of higher-order interactions varied by format.
+- **Sparsity.** Optional [training-code refinement](docs/shrink.md#training-factor-sparsity) produced 79.96% zeros for TT, 87.26% for TR and 95.64% for CP in the five-dataset PRESS studies. It adds training work. The [V7 checks](docs/budget.md#fresh-rotations-and-sparsity) report the three smaller datasets separately.
 
-These are [replacement holdouts](docs/data.md). The original split indices and matching EmoDB and Yahoo versions remain unavailable. The [supplementary experiments](docs/shrink.md#checks-on-other-partitions) cover additional folds and two alternative dataset versions. See [V5](results/press_comparison.csv), [V4](results/response_comparison.csv), [V3](docs/adaptive.md) and [earlier results](docs/results.md) for previous comparisons, the Weber baseline and single-view experiments.
+These are [replacement holdouts](docs/data.md). The original split indices and matching EmoDB and Yahoo versions remain unavailable. The [supplementary experiments](docs/shrink.md#checks-on-other-partitions) report two alternative versions separately. See [V5](docs/press.md), [V4](docs/response.md), [V3](docs/adaptive.md) and [earlier results](docs/results.md) for previous comparisons, the Weber baseline and single-view experiments.
 
 ## Start without downloads
 
@@ -22,7 +25,7 @@ setup_mvmlpc
 run_public('smoke')
 ```
 
-For faster CPU execution, run `build_mvmlpc`, `build_mv_design`, `build_mv_infer` and `build_mv_sweep` in order, then repeat `run_tests`. The last three builds add a LAPACK solver, tiled BLAS inference and batched tensor contractions. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
+For faster CPU execution, run `build_mvmlpc`, `build_mv_design`, `build_mv_infer`, `build_mv_sweep` and `build_mv_batch` in order, then repeat `run_tests`. The last build enables batch prediction for dense PRESS models. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
 
 ## Try a real dataset
 
@@ -35,6 +38,9 @@ python tools/prepare_benchmarks.py --subset emotions
 
 ```matlab
 setup_mvmlpc
+% V7, full basis and optional lower training budget
+[p7, metrics7, history7] = demo_budget7('emotions',1,'TT',false,false);
+[small, values, trace] = demo_budget7('emotions',1,'TT',false,true);
 % V6 label calibration and optional accelerated fitting
 [p6, metrics6, history6] = demo_shrink('emotions',1,'TT',false);
 % V5 PRESS transfer with optional TT sparsification, 60/20/20 split
@@ -69,7 +75,7 @@ Use `mvmlpc_refit` instead of `mvmlpc_train` only when all labeled development r
 
 ## Experiments and verification
 
-See [data preparation](docs/data.md) for public sources and the [results note](docs/results.md) for scope and limitations. The CSV checks below run offline without datasets. See the [adaptive study](docs/adaptive.md) for raw-score replay, matched controls and pruning.
+See [data preparation](docs/data.md) for public sources and the [results note](docs/results.md) for scope and limitations. The CSV checks below run offline without datasets. The [V7 reproduction guide](docs/budget.md#reproduction) covers training, paired timing and independent replay. See the [adaptive study](docs/adaptive.md) for raw-score replay, matched controls and pruning.
 
 ```sh
 python tools/audit.py
@@ -86,6 +92,11 @@ python tools/check_deployment6.py
 python tools/check_fit6.py
 python tools/check_formats6.py
 python tools/check_sparse6.py
+python tools/budget_report.py
+python tools/check_budget7.py
+python tools/check_calibrate7.py
+python tools/check_infer7.py
+python tools/check_structure7.py
 ```
 
 To reproduce both earlier ridge protocols, prepare all public inputs using `python tools/prepare_benchmarks.py`, then run the following. Use new output folders after changing code, data or options. Completed jobs in a folder are reused.
