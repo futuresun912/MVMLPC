@@ -13,8 +13,10 @@ FORMATS = ('TT', 'TR', 'CP')
 GLOBAL = tuple('global'+a for a in FORMATS)
 DISABLED = tuple('noLocal'+a for a in FORMATS)
 FROZEN = tuple('frozen'+a for a in FORMATS)
+LINEAR = tuple('linear'+a for a in FORMATS)
 ARMS = FORMATS + GLOBAL + DISABLED + FROZEN + ('warm',)
 BUDGETS = ('adaptive', 'refit_adaptive')
+RESPONSE = ('response', 'refit_response')
 
 
 def pooled(y, v, scores):
@@ -76,15 +78,21 @@ def decide(s, rule):
     return classify(z, rule) | (z >= rule.get('tail', np.inf))
 
 
-def score_files(raw):
+def score_files(raw, response=False):
+    budgets = RESPONSE if response else BUDGETS
+    arms = ARMS+LINEAR if response else ARMS
     for name in TASKS:
         for split in range(1, 6):
             f = loadmat(raw/f'{name}_{split}.mat', simplify_cells=True)
-            assert (f['name'], f['split'], f['version']) == (name, split, 3.3)
+            assert (f['name'], f['split'], f['version']) == (name, split, 4 if response else 3.3)
             o = f['o']
             assert o['adaptive'] and o['transfer'] == 'ridge' and o['tailCoverage'] == .5
             np.testing.assert_array_equal(o['gains'], [0, 16])
             assert o['maxIter'] == (2 if o['mode'] == 'image' else 4)
+            if response:
+                assert o['responseCodes'] and o['fastDesign']
+                if o['mode'] == 'image':
+                    assert o['rank'] == 12
             y, order = labels(name, split)
             y = y.astype(float)
             i, j, t = np.split(order-1, [int(.6*len(y)+.5), int(.8*len(y)+.5)])
@@ -92,13 +100,20 @@ def score_files(raw):
                 np.testing.assert_array_equal(f[key]-1, idx)
             rows = f['rows']
             assert set(rows) == set(ARMS)-set(FROZEN)
-            for arm in ARMS:
+            if response:
+                for fmt in FORMATS:
+                    z = rows[fmt]
+                    rows['linear'+fmt] = dict(
+                        gv=z['gv'], g=z['g'], g80=z['g80'], lv=z['linearV'],
+                        l=z['linear'], l80=z['linear80'], gain=z['linearGain'],
+                        rule=z['linearRule'])
+            for arm in arms:
                 key = arm[-2:] if arm in DISABLED+FROZEN else arm
                 z = rows[key]
                 lv = z.get('lv', np.zeros_like(z['gv']))
                 energy = np.square(lv).sum()
                 gain = 0.
-                if arm in FORMATS and energy > 0:
+                if arm in FORMATS+LINEAR and energy > 0:
                     gain = np.clip(((y[j]-z['gv'])*lv).sum()/energy, 0, 16)
                 if arm in GLOBAL:
                     assert not any(np.any(z[k]) for k in ('lv', 'l', 'l80'))
@@ -115,7 +130,7 @@ def score_files(raw):
                         compare(metric(y[j], val, decide(val, rule)), z['validation'])
                 else:
                     rule = rows[key]['rule']
-                for budget, suffix in zip(BUDGETS, ('', '80')):
+                for budget, suffix in zip(budgets, ('', '80')):
                     s = z['g'+suffix] + gain*z.get('l'+suffix, 0.)
                     h = decide(s, rule)
                     if arm in FORMATS+GLOBAL:
@@ -129,14 +144,16 @@ def score_files(raw):
                                gain=gain, **stats, **{'pooled_'+q: base[q] for q in BASE})
 
 
-def summarize(rows):
+def summarize(rows, response=False):
+    budgets = RESPONSE if response else BUDGETS
+    arms = ARMS+LINEAR if response else ARMS
     groups = defaultdict(list)
     for r in rows:
         groups[r['protocol'], r['dataset'], r['arm']].append(r)
-    assert len(groups) == len(BUDGETS)*len(TASKS)*len(ARMS)
-    for p in BUDGETS:
+    assert len(groups) == len(budgets)*len(TASKS)*len(arms)
+    for p in budgets:
         for n in TASKS:
-            for a in ARMS:
+            for a in arms:
                 group = groups[p, n, a]
                 assert sorted(int(r['split']) for r in group) == list(range(1, 6))
                 out = dict(protocol=p, dataset=n, arm=a, splits=5)
@@ -145,7 +162,7 @@ def summarize(rows):
                     assert np.isfinite(x).all()
                     if q == 'gain':
                         assert np.all((x >= 0) & (x <= 16))
-                        if a not in FORMATS:
+                        if a not in FORMATS+LINEAR:
                             assert np.all(x == int(a in GLOBAL))
                     elif q != 'score_mse':
                         assert np.all((x >= 0) & (x <= 1))
