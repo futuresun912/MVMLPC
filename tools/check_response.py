@@ -76,8 +76,8 @@ def additional_folds():
               'by rotation', gaps.mean(axis=(0, 2, 3, 4)))
 
 
-def structure(current):
-    rows = table('response_structure')
+def structure(current, file='response_structure'):
+    rows = table(file)
     fits = {p: paired([r for r in rows if r['penalty'] == p]) for p in ('exclusive', 'ridge')}
     assert len(rows) == 2*len(current)
     for key in current:
