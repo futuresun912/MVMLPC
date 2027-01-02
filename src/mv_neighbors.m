@@ -1,9 +1,11 @@
-function [ids,w] = mv_neighbors(X,Q,k,fast)
+function [ids,w] = mv_neighbors(X,Q,k,fast,fuse)
 %MV_NEIGHBORS Top k training rows under the product of per-view cosines.
 % Rows in each cell must correspond. Zero-norm vectors have cosine zero.
 % Rank before clipping. Earlier rows win ties. Zero mass means global only.
 % Set fast=false for the full stable sort from the V10 cached predictor.
 if nargin<4, fast=true; end
+if nargin<5, fuse=false; end
+cosine=fast && fuse && exist('mv_cosine_mex','file')==3;
 if ~iscell(X)||~iscell(Q)||isempty(X)||numel(X)~=numel(Q)
     error('MVMLPC:neighbors','Supply the same number of training and query views.');
 end
@@ -33,14 +35,19 @@ for first=1:batch:nq
     rows=first:min(nq,first+batch-1); m=numel(rows);
     S=ones(m,N);
     for v=1:V
-        den=qn{v}(rows)*xn{v}; den(den==0)=Inf;
         if cross && issparse(Q{v}) && issparse(X{v})
             dotBlock=mv_cross_mex(Q{v}(rows,:),X{v});
         else
             dotBlock=full(Q{v}(rows,:)*X{v}');
         end
-        S=S.*(dotBlock./den);
-        clear dotBlock den
+        if cosine
+            S=mv_cosine_mex(S,dotBlock,qn{v}(rows),xn{v});
+        else
+            den=qn{v}(rows)*xn{v}; den(den==0)=Inf;
+            S=S.*(dotBlock./den);
+            clear den
+        end
+        clear dotBlock
     end
     if native
         [ix,s]=mv_topk_mex(S,k);

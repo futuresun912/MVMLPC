@@ -29,9 +29,20 @@ if isempty(o.rank)
     if numel(X)==1,k=min(64,L);elseif n>4000,k=min(L,8);else,k=min(16,L);end
 else,k=min(o.rank,L);end
 if k<L
-    [~,~,P]=svd(A*W,'econ');P=P(:,1:min(k,size(P,2)));
+    if isfield(o,'standardizeRank') && o.standardizeRank
+        % Weighted reduced-rank regression gives rare outputs a voice in
+        % selecting the shared subspace. Restore label units in the head.
+        scale=sqrt(.01+mu.*(1-mu));
+        [~,~,V]=svd((A*W)./scale,'econ');
+        V=V(:,1:min(k,size(V,2)));
+        P=scale'.*V;
+        W=(W./scale)*V;
+    else
+        [~,~,P]=svd(A*W,'econ');P=P(:,1:min(k,size(P,2)));
+        W=W*P;
+    end
 else,P=eye(L);end
-W=W*P;
+
 C=mat2cell(W,width,size(P,2)); b=mat2cell(center,1,width);
 for v=1:numel(C)
     offset=-b{v}*C{v};

@@ -4,7 +4,7 @@ o=struct('format','TT','mode','lift','part','both','penalty','exclusive',...
     'p',2,'q',2,'lambda1',.03,'lambda2',.2,'maxIter',15,'tol',1e-4,...
     'cache',true,'fastProx',true,'seed',17,'rank',[],'k',5,...
     'gains',[.05 .25 .5 1],'ridge',[.06 .25 1],'warm',true,'compact',true,'balance',false,...
-    'transfer','weber','codeRidge',.1);
+    'transfer','weber','codeRidge',.1,'standardizeRank',false,'adaptive',false,'tailCoverage',0);
 if nargin==0,return;end
 if ~isstruct(user)||~isscalar(user),error('MV:options','Expected one options structure.');end
 keys=fieldnames(user);
@@ -14,12 +14,13 @@ for j=1:numel(keys)
 end
 for a={'mode','part','format','penalty','transfer'},o.(a{1})=char(o.(a{1}));end
 assert(any(strcmp(o.transfer,{'weber','ridge'})));
+validateattributes(o.tailCoverage,{'numeric'},{'real','scalar','>=',0,'<=',1});
 validateattributes(o.codeRidge,{'numeric'},{'real','finite','scalar','positive'});
 assert(any(strcmp(o.part,{'local','global','both'}))&&any(strcmp(o.format,{'TT','TR','CP'})));
 assert(any(strcmp(o.mode,{'pca','lift','linear','image','press'}))&&any(strcmp(o.penalty,{'exclusive','ridge'})));
 for a={'p','q','maxIter','k'},validateattributes(o.(a{1}),{'numeric'},{'real','scalar','integer','finite','positive'});end
 assert(ismember(o.p,[1,2])&&ismember(o.q,[1,2]));
-for a={'cache','fastProx','warm','compact','balance'},validateattributes(o.(a{1}),{'logical'},{'scalar'});end
+for a={'cache','fastProx','warm','compact','balance','standardizeRank','adaptive'},validateattributes(o.(a{1}),{'logical'},{'scalar'});end
 for a={'lambda1','lambda2','tol'},validateattributes(o.(a{1}),{'numeric'},{'real','scalar','finite','nonnegative'});end
 validateattributes(o.seed,{'numeric'},{'real','scalar','integer','nonnegative','<=',2^32-1});
 validateattributes(o.gains,{'numeric'},{'nonempty','real','vector','finite','nonnegative'});

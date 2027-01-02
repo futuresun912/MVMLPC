@@ -7,4 +7,5 @@ if rule.atleastone
     [~,j]=max(S(ids,:),[],2);
     H(sub2ind(size(H),ids(:),j(:)))=true;
 end
+if isfield(rule,'tail'),H=H | bsxfun(@ge,S,rule.tail);end
 end
