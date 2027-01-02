@@ -1,31 +1,15 @@
-function [p,metrics]=demo_transfer(name,split,format,refit,adaptive)
-%DEMO_TRANSFER Train with a held-out calibration set and pack for deployment.
-% Defaults to two-view Emotions and the 60% training protocol.
-if nargin<1,name='emotions';end
-if nargin<2,split=1;end
-if nargin<3,format='TT';end
-if nargin<4,refit=false;end
-if nargin<5,adaptive=false;end
-if adaptive
-    setup_mvmlpc();
-    o=adaptive_options(name,split,format);
-else
-    o=transfer_options(name,split,format);
-end
-[X,Y,I,J,T]=mv_data(name,split,true);
+function [p,v,h]=demo_transfer(format,usePairs)
+%DEMO_TRANSFER Validation-selected code transfer on the same synthetic split.
+%   demo_transfer() or demo_transfer('CP',true)
+if nargin<1,format='TT';end
+if nargin<2,usePairs=false;end
+setup_mvmlpc();
+[X,Y,I,J,T]=mv_demo_data();
 ix=@(i)cellfun(@(x)x(i,:),X,'UniformOutput',false);
-if refit
-    m=mvmlpc_refit(ix(I),Y(I,:),ix(J),Y(J,:),o);
-else
-    m=mvmlpc_train(ix(I),Y(I,:),ix(J),Y(J,:),o);
-end
-p=mvmlpc_pack(m);
-if adaptive
-    [S,H]=mvmlpc_predict_fast(p,ix(T));
-else
-    [S,H]=mvmlpc_apply(p,ix(T));
-end
-metrics=mlpc_metrics(Y(T,:),S,H);
-fprintf('%s %s gain %.2f, Jaccard %.5f, AUC %.5f, macro F1 %.5f, micro F1 %.5f\n',...
-    name,format,p.gain,metrics.acc,metrics.auc,metrics.macro,metrics.micro);
+o=struct('format',format,'mode','linear','maxIter',8,'seed',17);
+[p,h]=mvmlpc_train_path(ix(I),Y(I,:),ix(J),Y(J,:),o,false,usePairs);
+[S,H]=mvmlpc_infer(p,ix(T));
+v=mlpc_metrics(Y(T,:),S,H);
+fprintf('PRESS %s  Jaccard %.4f  AUC %.4f  Macro F1 %.4f  Micro F1 %.4f\n',...
+    format,v.acc,v.auc,v.macro,v.micro);
 end

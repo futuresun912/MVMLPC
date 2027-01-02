@@ -1,6 +1,8 @@
 function run_tests()
 % Does not need any benchmark data or a compiler.
-setup_mvmlpc();
+root=setup_mvmlpc();
+old=path;guard=onCleanup(@()path(old)); %#ok<NASGU>
+addpath(fullfile(root,'tests'));
 test_api();
 test_equations();
 test_transfer();
@@ -25,4 +27,7 @@ test_calibrate7();
 test_budget7();
 test_infer7();
 test_structure7();
+test_solver_speed();
+test_code_path();
+test_path();
 end

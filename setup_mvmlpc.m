@@ -1,5 +1,5 @@
 function root=setup_mvmlpc()
-% Add only the public implementation, experiments and tests.
+%SETUP_MVMLPC Add only the implementation to the MATLAB or Octave path.
 root=fileparts(mfilename('fullpath'));
-addpath(fullfile(root,'src'),fullfile(root,'tests'),fullfile(root,'experiments'));
+addpath(fullfile(root,'src'));
 end
