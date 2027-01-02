@@ -29,6 +29,11 @@ if p.gain==0
 elseif ~batch
     u=p.F{end}+p.gain*mv_codes(p,Z);
 end
+% The streamed path releases Z one view at a time below.
+if isfield(p,'pairTerm')
+    a=p.pairTerm;
+    extra=a.weight*(mv_pair_scores(Z,a)-a.offset);
+end
 c=p.shape;
 if tiled && ~c.cp
     u=mv_tile_mex(Z,p.F,u,c.o);
@@ -45,6 +50,7 @@ else
     end
 end
 S=u*p.F{1}';
+if isfield(p,'pairTerm'),S=S+extra;end
 if nargout>1,H=mlpc_decide(S,p.rule);end
 end
 

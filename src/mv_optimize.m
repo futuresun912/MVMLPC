@@ -14,6 +14,11 @@ h.trials=zeros(opt.maxIter,m);
 screen=opt.cache && isfield(opt,'fastFit') && opt.fastFit;
 reuse=opt.cache && isfield(opt,'fastSweep') && opt.fastSweep;
 native=reuse && exist('mv_sweep','file')==3 && n>=128;
+% Resolve the optional proximal kernel once per fit. A rejected
+% trial changes only the step, never the type or shape of the block.
+proxNative=reuse && ~issparse(lam) && strcmp(opt.penalty,'exclusive') && opt.p==2 && opt.q==2 && ...
+    isfield(opt,'fastProx') && isequal(opt.fastProx,true) && ...
+    exist('mlpc_prox_v8_mex','file')==3;
 h.screened=0;h.reused=0;
 for it=1:opt.maxIter
     if reuse && it>1
@@ -52,9 +57,15 @@ for it=1:opt.maxIter
             % For block A the exact quadratic remainder uses a small Gram.
             gram=H{1}'*H{1};
         end
+        direct=proxNative && lam(j)>0 && isa(W,'double') && isa(g,'double') && ...
+            isreal(W) && isreal(g) && ~issparse(W) && ~issparse(g);
         for bt=1:48
             tau=step*scale;
-            Z=mlpc_prox(W-tau.*g,W,lam(j)*tau,opt);
+            if direct
+                Z=mlpc_prox_v8_mex(W-tau.*g,double(lam(j)*tau));
+            else
+                Z=mlpc_prox(W-tau.*g,W,lam(j)*tau,opt);
+            end
             delta=Z-W; proj=delta.^2./tau;
             budget=0.5*sum(proj(:));
             if ~isempty(gram)

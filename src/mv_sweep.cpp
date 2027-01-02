@@ -72,6 +72,35 @@ View view(Input x) {
 Output output(Size n,Size w) { return mxCreateDoubleMatrix(n,w,mxREAL); }
 #endif
 
+// This output tile never aliases the input boundary or the projected
+// core. Fuse the two TR paths while each coefficient is in a register.
+// The inner loop runs over independent rows, preserving the reduction
+// order across i. GNU Octave builds disable fused multiply-add.
+#if defined(MV_OCTAVE) && defined(__GLIBC__) && defined(__x86_64__) && \
+    defined(__GNUC__) && __GNUC__>=7 && !defined(__clang__)
+__attribute__((target_clones("avx2","default")))
+#endif
+void contract(double * __restrict y, Size ld, const double *x, Size stride,
+              const double *t, Size n, Size rows, Size p, Size q, bool tr, Size o) {
+    for(Size col=0;col<q;++col) {
+        double *w=y+col*ld;
+        std::fill_n(w,rows,0.);
+        if(o==2) std::fill_n(w+q*ld,rows,0.);
+        for(Size i=0;i<p;++i) {
+            const double *v=t+n*(tr?i+p*col:col+q*i);
+            const double *u=x+stride*i;
+            if(o==2) {
+                for(Size a=0;a<rows;++a) {
+                    w[a]+=v[a]*u[a];
+                    w[q*ld+a]+=v[a]*u[p*stride+a];
+                }
+            } else {
+                for(Size a=0;a<rows;++a) w[a]+=v[a]*u[a];
+            }
+        }
+    }
+}
+
 Output outer(View h,View d,Size paths) {
     check(paths && h.n==d.n && h.b==1 && d.b==1 && !(h.a%paths) && !(d.a%paths));
     const Size a=d.a/paths,b=h.a/paths,n=d.n;
@@ -135,19 +164,7 @@ Output sweep(const Values& args,int nargs) {
             const Size p=tr?t.a:t.b,q=tr?t.b:t.a;
             double *y=(j+1==k)?z+first:(j%2?other.data():tmp.data());
             const Size ld=j+1==k?n:tile;
-            // Fix the reduction order per row. Handle both TR paths
-            // together to avoid streaming the large core twice.
-            for(Size col=0;col<q;++col) {
-                double *w=y+col*ld;
-                std::fill_n(w,rows,0.);
-                if(o==2) std::fill_n(w+q*ld,rows,0.);
-                for(Size i=0;i<p;++i) {
-                    const double *v=t.data+first+n*(tr?i+t.a*col:col+t.a*i);
-                    const double *u=x+stride*i;
-                    for(Size a=0;a<rows;++a) w[a]+=v[a]*u[a];
-                    if(o==2) for(Size a=0;a<rows;++a) w[q*ld+a]+=v[a]*u[p*stride+a];
-                }
-            }
+            contract(y,ld,x,stride,t.data+first,n,rows,p,q,tr,o);
             x=y;stride=ld;
         }
     }
