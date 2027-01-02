@@ -1,9 +1,11 @@
-function [Z,maps]=mv_prepare(X,Y,mode,reuse)
+function [Z,maps]=mv_prepare(X,Y,mode,reuse,fast)
 % Fit centering, projection and optional kernel features on training rows.
 % mode 'pca' uses 90% train variance, 'lift' adds a two-bandwidth Nystrom map,
 % 'image' accepts train-projected PCs, 'linear' accepts raw numeric views.
 % Set reuse=false to benchmark the two-pass training transform.
 if nargin<4,reuse=true;end
+if nargin<5,fast=false;end
+native=fast&&exist('mv_rbf_mex','file')==3;
 [X,n,d]=mv_views(X);
 maps=cell(size(X));Z=cell(size(X));
 for i=1:numel(X)
@@ -67,8 +69,12 @@ for i=1:numel(X)
             [U,S]=eig((K+K')/2);
             m.white=U./sqrt(max(1e-5,diag(S)))';
             m.landmarks=R;
-            D=max(0,sum(B.^2,2)+sum(R.^2,2)'-2*(B*R'));
-            W=(exp(-D)+exp(-.25*D))*.5*m.white;
+            if native
+                W=mv_rbf_mex(sum(B.^2,2),sum(R.^2,2),2*(B*R'))*m.white;
+            else
+                D=max(0,sum(B.^2,2)+sum(R.^2,2)'-2*(B*R'));
+                W=(exp(-D)+exp(-.25*D))*.5*m.white;
+            end
             m.offset=mean(W,1);
             if reuse,B=[sqrt(.30)*B,sqrt(.70)*(W-m.offset)];end
         end

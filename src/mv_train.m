@@ -8,7 +8,14 @@ m=struct('X',{D.X},'maps',{D.maps},'F',{F},'shape',c,'opt',o,'gain',1,...
     'gram',[],'parameters',sum(cellfun(@numel,F)),...
     'nonzeros',sum(cellfun(@nnz,F)),'rule',[]);
 if isfield(o,'transfer')&&strcmp(o.transfer,'ridge')&&~strcmp(o.part,'global')
-    m.codeMap=mv_code_fit(D.X,F{end}(1:end-1,:),o.codeRidge);
+    if isfield(o,'responseCodes') && o.responseCodes
+        views=cellfun(@(x)x(:,1:end-1),D.X,'UniformOutput',false);
+        [Z,t]=mv_response_features(horzcat(views{:}),D.warm,true);
+        m.codeMap=mv_code_fit({[Z,ones(size(Z,1),1)]},F{end}(1:end-1,:),o.codeRidge);
+        m.codeMap.response=t;
+    else
+        m.codeMap=mv_code_fit(D.X,F{end}(1:end-1,:),o.codeRidge);
+    end
 else
     m.gram=mv_gram(F,c);
 end
