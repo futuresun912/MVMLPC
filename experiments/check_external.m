@@ -1,9 +1,11 @@
-function check_external(file)
+function check_external(file,shrink)
 %CHECK_EXTERNAL Supplementary tasks only. Neither version matches Table 6.
 % Each observation is held out for testing once. Keep all recordings by
 % each speaker together, including the validation partition.
 if nargin<1,file='press_external.csv';end
 root=fileparts(fileparts(mfilename('fullpath')));
+if nargin<2,shrink=false;end
+validateattributes(shrink,{'logical'},{'scalar'});
 state=rng;restore=onCleanup(@()rng(state)); %#ok<NASGU>
 fid=fopen(file,'w');assert(fid>0);guard=onCleanup(@()fclose(fid)); %#ok<NASGU>
 fprintf(fid,['dataset,fold,n_train,n_validation,n_test,format,model,' ...
@@ -45,6 +47,7 @@ for task={'emodb535','yahoo8'}
             'adaptive',true,'tailCoverage',.5,'maxIter',4,'seed',41100+k,...
             'ridge',2.^(-4:4),'responseCodes',true,'pressCodes',true,...
             'fastFit',true,'fastDesign',true));
+        o.labelShrink=shrink;
         [D,Q]=mv_design(take(I),Y(I,:),take(J),o);
         U=mv_transform(take(T),D.maps);
         A=cellfun(@(x)x(:,1:end-1),D.X,'UniformOutput',false);

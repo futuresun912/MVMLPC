@@ -1,4 +1,4 @@
-function [p,metrics,history]=demo_press(name,split,format,refit,sparsify)
+function [p,metrics,history]=demo_press(name,split,format,refit,sparsify,options)
 %DEMO_PRESS Accelerated V5. setup_mvmlpc; [p,v,h]=demo_press('emotions')
 % To retain the sparse factors, use mvmlpc_train before mvmlpc_compile.
 if nargin<1,name='emotions';end
@@ -6,7 +6,8 @@ if nargin<2,split=1;end
 if nargin<3,format='TT';end
 if nargin<4,refit=false;end
 if nargin<5,sparsify=false;end
-o=press_options(name,split,format);
+if nargin<6,options=@press_options;end
+o=options(name,split,format);
 o.fastFit=true;
 o.sparseCodes=sparsify;
 [X,Y,I,J,T]=mv_data(name,split,true);
