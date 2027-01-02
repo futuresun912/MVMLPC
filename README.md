@@ -4,9 +4,11 @@ MATLAB and GNU Octave implementation of **Multi-View Multi-Label Personalized Cl
 
 This independent implementation includes single-view MLPC, multi-view MVMLPC, tensor train (TT), tensor ring (TR), CP and the four exclusive penalty settings. The original geometric-median transfer is the default. An optional ridge map predicts individual tensor codes without searching the training set. See [model, extensions and controls](docs/method.md).
 
-The optional [V4 configuration](docs/response.md) adds a nonlinear map for individual codes and increases the image output rank from 10 to 12. On five public datasets, each of the two training budgets exceeded all 60 corresponding Table 6 means. Compared with [V3](docs/adaptive.md), 47/60 means improved at 60% training and 43/60 after an 80% refit. On 25 matched TT splits, median CPU speedups were **1.54× for fitting** and **1.30× for prediction**. The fast solver and frozen predictor can also be used with the earlier code map.
+The optional [V5 configuration](docs/press.md) uses a leave-one-out ridge correction when learning to predict individual tensor codes. On five public datasets it exceeded all **60 comparable Table 6 means** under each training budget. Relative to [V4](docs/response.md), 44/60 means improved with 60% training and 50/60 after an 80% refit. Pascal07 declined slightly on average. See the [per-metric comparison](results/press_comparison.csv) and [personalization controls](docs/press.md#matched-results).
 
-These are [replacement holdouts](docs/data.md). The original splits and matching EmoDB and Yahoo versions remain unavailable. The [controlled experiments](docs/response.md#matched-comparisons) show a mixed contribution from personalization, especially after refitting. See [all comparisons](results/response_comparison.csv) and the [earlier studies](docs/results.md) for the Weber baseline, single-view experiments and additional sparsity diagnostics.
+On 25 matched TT splits, V5 batch prediction was **1.22× to 1.27× faster** by median CPU time across two runs. Total training time varied with run order. Optional [TT sparsification](docs/press.md#sparsity) increased the fraction of zeros in the full training factors from 12.02% to 79.96% without changing predictions on these splits.
+
+These are [replacement holdouts](docs/data.md). The original split indices and matching EmoDB and Yahoo versions remain unavailable. Tests on two [alternative versions](docs/press.md#additional-checks) are reported separately. See the [V4 comparisons](results/response_comparison.csv), [V3 study](docs/adaptive.md) and [earlier results](docs/results.md) for the Weber baseline, single-view experiments and additional controls.
 
 ## Start without downloads
 
@@ -18,7 +20,7 @@ setup_mvmlpc
 run_public('smoke')
 ```
 
-For faster CPU execution, run `build_mvmlpc` and then `run_tests` again. The optional `build_mv_design` adds a LAPACK solver used when `fastDesign` is enabled. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
+For faster CPU execution, run `build_mvmlpc`, `build_mv_design` and `build_mv_infer` in order, then repeat `run_tests`. The last two builds add an optional LAPACK solver and tiled BLAS inference. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
 
 ## Try a real dataset
 
@@ -30,8 +32,10 @@ python tools/prepare_benchmarks.py --subset emotions
 ```
 
 ```matlab
-% Response-based codes with the frozen predictor, 60/20/20 split
 setup_mvmlpc
+% V5 PRESS transfer with optional TT sparsification, 60/20/20 split
+[p5, metrics5, history5] = demo_press('emotions',1,'TT',false,true);
+% V4 response-based codes with the frozen predictor
 [frozen, metrics4] = demo_response('emotions',1,'TT',false);
 % Adaptive ridge, 60% train, 20% validation, 20% test
 [model, metrics] = demo_transfer('emotions',1,'TT',false,true);
@@ -70,6 +74,8 @@ python tools/adaptive_report.py
 python tools/check_packed.py
 python tools/response_report.py
 python tools/check_response.py
+python tools/press_report.py
+python tools/check_press.py
 ```
 
 To reproduce both earlier ridge protocols, prepare all public inputs using `python tools/prepare_benchmarks.py`, then run the following. Use new output folders after changing code, data or options. Completed jobs in a folder are reused.

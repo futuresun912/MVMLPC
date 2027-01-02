@@ -13,4 +13,8 @@ test_pruning();
 test_response();
 test_compile();
 test_speed4();
+test_press();
+test_sparse5();
+test_fit5();
+test_infer5();
 end
