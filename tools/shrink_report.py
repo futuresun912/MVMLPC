@@ -33,7 +33,7 @@ def calibrate(train, truth, val):
     return rule
 
 
-def replay(name, split, press, response):
+def replay(name, split, press, response, calibration=calibrate):
     y, order = labels(name, split)
     y = np.asarray(y, dtype=float)
     i, j, t = np.split(order-1, [int(.6*len(y)+.5), int(.8*len(y)+.5)])
@@ -60,7 +60,7 @@ def replay(name, split, press, response):
             if arm == 'global':
                 assert not any(np.any(g[k]) for k in ('lv', 'l', 'l80'))
             gain = 0.
-        rule = calibrate(y[i], y[j], g['gv']+gain*lv)
+        rule = calibration(y[i], y[j], g['gv']+gain*lv)
         for budget, suffix in zip(BUDGETS, ('', '80')):
             s = g['g'+suffix]+gain*local.get('l'+suffix, 0.)
             values = metric(y[t], s, decide(s, rule))
