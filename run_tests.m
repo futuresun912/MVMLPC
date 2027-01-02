@@ -10,4 +10,7 @@ test_codes();
 test_adaptive();
 test_predict_fast();
 test_pruning();
+test_response();
+test_compile();
+test_speed4();
 end

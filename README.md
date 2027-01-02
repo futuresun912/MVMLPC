@@ -4,9 +4,9 @@ MATLAB and GNU Octave implementation of **Multi-View Multi-Label Personalized Cl
 
 This independent implementation includes single-view MLPC, multi-view MVMLPC, tensor train (TT), tensor ring (TR), CP and the four exclusive penalty settings. The original geometric-median transfer is the default. An optional ridge map predicts individual tensor codes without searching the training set. See [model, extensions and controls](docs/method.md).
 
-The [adaptive ridge configuration](docs/adaptive.md) matched or exceeded all 60 corresponding Table 6 means on five compatible datasets. With 60% training it improved 54 of the 60 means over the previous ridge configuration. The six decreases were on Plant. The matched TT benchmarks show median speedups of 1.07× for fitting and 1.09× for prediction. The original split files, EmoDB and Yahoo versions remain unresolved. The controls show mixed contributions from personalization.
+The optional [V4 configuration](docs/response.md) adds a nonlinear map for individual codes and increases the image output rank from 10 to 12. On five public datasets, each of the two training budgets exceeded all 60 corresponding Table 6 means. Compared with [V3](docs/adaptive.md), 47/60 means improved at 60% training and 43/60 after an 80% refit. On 25 matched TT splits, median CPU speedups were **1.54× for fitting** and **1.30× for prediction**. The fast solver and frozen predictor can also be used with the earlier code map.
 
-The [earlier studies](docs/results.md) cover the Weber baseline, single-view experiments, exclusive penalties and sparsity diagnostics.
+These are [replacement holdouts](docs/data.md). The original splits and matching EmoDB and Yahoo versions remain unavailable. The [controlled experiments](docs/response.md#matched-comparisons) show a mixed contribution from personalization, especially after refitting. See [all comparisons](results/response_comparison.csv) and the [earlier studies](docs/results.md) for the Weber baseline, single-view experiments and additional sparsity diagnostics.
 
 ## Start without downloads
 
@@ -18,7 +18,7 @@ setup_mvmlpc
 run_public('smoke')
 ```
 
-For faster CPU execution, run `build_mvmlpc` and then `run_tests` again. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
+For faster CPU execution, run `build_mvmlpc` and then `run_tests` again. The optional `build_mv_design` adds a LAPACK solver used when `fastDesign` is enabled. Use a MATLAB-supported C++ compiler or Octave with mkoctfile. Both paths were tested in GNU Octave 9.4. MATLAB R2021a syntax was checked statically. No MATLAB runtime was available.
 
 ## Try a real dataset
 
@@ -30,6 +30,9 @@ python tools/prepare_benchmarks.py --subset emotions
 ```
 
 ```matlab
+% Response-based codes with the frozen predictor, 60/20/20 split
+setup_mvmlpc
+[frozen, metrics4] = demo_response('emotions',1,'TT',false);
 % Adaptive ridge, 60% train, 20% validation, 20% test
 [model, metrics] = demo_transfer('emotions',1,'TT',false,true);
 % Previous ridge configuration
@@ -65,6 +68,8 @@ python tools/audit.py
 python tools/transfer_report.py
 python tools/adaptive_report.py
 python tools/check_packed.py
+python tools/response_report.py
+python tools/check_response.py
 ```
 
 To reproduce both earlier ridge protocols, prepare all public inputs using `python tools/prepare_benchmarks.py`, then run the following. Use new output folders after changing code, data or options. Completed jobs in a folder are reused.
