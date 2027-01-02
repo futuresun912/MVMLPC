@@ -4,7 +4,9 @@ MATLAB and GNU Octave implementation of **Multi-View Multi-Label Personalized Cl
 
 This independent implementation includes single-view MLPC, multi-view MVMLPC, tensor train (TT), tensor ring (TR), CP and the four exclusive penalty settings. The original geometric-median transfer is the default. An optional ridge map predicts individual tensor codes without searching the training set. See [model, extensions and controls](docs/method.md).
 
-Across five compatible multi-view datasets, the ridge transfer configuration met 60/60 corresponding Table 6 means at 60% training. Its mean score was 0.00151 lower than the previous balanced Weber configuration. The largest speedups were on Pascal07 and MIRFlickr. [Results and limitations](docs/results.md) include unresolved datasets, ablations and timing scope.
+The [adaptive ridge configuration](docs/adaptive.md) matched or exceeded all 60 corresponding Table 6 means on five compatible datasets. With 60% training it improved 54 of the 60 means over the previous ridge configuration. The six decreases were on Plant. The matched TT benchmarks show median speedups of 1.07× for fitting and 1.09× for prediction. The original split files, EmoDB and Yahoo versions remain unresolved. The controls show mixed contributions from personalization.
+
+The [earlier studies](docs/results.md) cover the Weber baseline, single-view experiments, exclusive penalties and sparsity diagnostics.
 
 ## Start without downloads
 
@@ -28,7 +30,9 @@ python tools/prepare_benchmarks.py --subset emotions
 ```
 
 ```matlab
-% 60% train, 20% validation, 20% test
+% Adaptive ridge, 60% train, 20% validation, 20% test
+[model, metrics] = demo_transfer('emotions',1,'TT',false,true);
+% Previous ridge configuration
 [model, metrics] = demo_transfer('emotions',1,'TT',false);
 % Separate 80% development-set refit after freezing validation choices
 [model80, metrics80] = demo_transfer('emotions',1,'TT',true);
@@ -54,14 +58,16 @@ Use `mvmlpc_refit` instead of `mvmlpc_train` only when all labeled development r
 
 ## Experiments and verification
 
-See [data preparation](docs/data.md) for public sources and the [results note](docs/results.md) for scope and limitations. The two CSV checks below run offline without datasets.
+See [data preparation](docs/data.md) for public sources and the [results note](docs/results.md) for scope and limitations. The CSV checks below run offline without datasets. See the [adaptive study](docs/adaptive.md) for raw-score replay, matched controls and pruning.
 
 ```sh
 python tools/audit.py
 python tools/transfer_report.py
+python tools/adaptive_report.py
+python tools/check_packed.py
 ```
 
-To reproduce both multi-view protocols, prepare all public inputs using `python tools/prepare_benchmarks.py`, then run the following. Use new output folders after changing code, data or options. Completed jobs in a folder are reused.
+To reproduce both earlier ridge protocols, prepare all public inputs using `python tools/prepare_benchmarks.py`, then run the following. Use new output folders after changing code, data or options. Completed jobs in a folder are reused.
 
 ```matlab
 setup_mvmlpc

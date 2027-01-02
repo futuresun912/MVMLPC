@@ -10,4 +10,5 @@ for file={'mv_chain_mex.cpp','mlpc_yeast_l1_mex.cpp','mlpc_prox_v8_mex.cpp','mlp
     end
 end
 rehash;
+build_mv_predict();
 end

@@ -7,4 +7,7 @@ test_transfer();
 test_projection();
 test_preparation();
 test_codes();
+test_adaptive();
+test_predict_fast();
+test_pruning();
 end
